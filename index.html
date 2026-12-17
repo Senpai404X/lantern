@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lantern Dash</title>
+<meta name="claude:search" content="Lantern Dash is a one-button browser runner game. You guide a small spirit with a lantern through a dark forest, jumping over obstacles and collecting fireflies to keep your light from shrinking. It looks like a dark, glowing night scene.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lantern Dash">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#0b0f1a;--fg:#f5e9b8;--muted:#8f93a8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0b0f1a;--fg:#f5e9b8;--muted:#8f93a8}}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+body{overflow:hidden;-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+canvas{width:min(98vw,calc((100vh - 36px) * 2),900px);aspect-ratio:2/1;border-radius:12px;background:#05070d;box-shadow:0 0 40px rgba(255,200,90,.12)}
+p{margin:0;color:var(--muted);font-size:14px;text-align:center}
+@media (max-height:420px){p{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c" width="800" height="400"></canvas>
+<p>Tap, click or press Space to jump · grab fireflies to keep your light alive</p>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),W=800,H=400,G=330;
+let best=0,s;
+function reset(){s={on:false,over:false,t:0,py:G,vy:0,r:230,speed:260,dist:0,fl:0,obs:[],ffs:[],nextO:600,nextF:500,stars:Array.from({length:40},()=>({x:Math.random()*W,y:Math.random()*250,p:Math.random()*6}))}}
+reset();
+function jump(){
+  if(s.over){if(s.t>0.4)reset();return}
+  if(!s.on){s.on=true}
+  if(s.py>=G){s.vy=-680}
+}
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();jump()}});
+c.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+const PX=130;
+function update(d){
+  s.t+=d;
+  if(!s.on||s.over)return;
+  s.speed=Math.min(520,260+s.dist/40);
+  s.dist+=s.speed*d;
+  s.r-=(9+s.dist/1500)*d;
+  s.vy+=1900*d;s.py+=s.vy*d;
+  if(s.py>G){s.py=G;s.vy=0}
+  while(s.nextO<s.dist+W){
+    const w=24+Math.random()*26,h=28+Math.random()*34;
+    s.obs.push({x:s.nextO,w,h});
+    s.nextO+=380+Math.random()*320;
+  }
+  while(s.nextF<s.dist+W){
+    s.ffs.push({x:s.nextF,y:G-30-Math.random()*150,p:Math.random()*6});
+    s.nextF+=260+Math.random()*260;
+  }
+  for(const o of s.obs){
+    const ox=o.x-s.dist+PX;
+    if(ox<PX+10&&ox+o.w>PX-10&&s.py>G-o.h+2){end()}
+  }
+  for(let i=s.ffs.length-1;i>=0;i--){
+    const f=s.ffs[i],fx=f.x-s.dist+PX;
+    if(Math.hypot(fx-PX,f.y-(s.py-18))<28){s.ffs.splice(i,1);s.fl++;s.r=Math.min(280,s.r+45)}
+    else if(fx<-40)s.ffs.splice(i,1);
+  }
+  s.obs=s.obs.filter(o=>o.x-s.dist+PX>-80);
+  if(s.r<35)end();
+}
+function end(){s.over=true;s.t=0;best=Math.max(best,score())}
+const score=()=>Math.floor(s.dist/10)+s.fl*25;
+function draw(){
+  x.clearRect(0,0,W,H);
+  x.fillStyle='#0a0e18';x.fillRect(0,0,W,H);
+  for(const st of s.stars){x.fillStyle='rgba(200,210,255,'+(.25+.2*Math.sin(s.t*2+st.p))+')';x.fillRect(st.x,st.y,2,2)}
+  // trees (parallax)
+  x.fillStyle='#0f1624';
+  for(let i=0;i<12;i++){const tx=((i*110-s.dist*.3)%1320+1320)%1320-100;x.fillRect(tx,120,14,G-120);x.beginPath();x.arc(tx+7,120,38,0,7);x.fill()}
+  // ground
+  x.fillStyle='#141c2b';x.fillRect(0,G,W,H-G);
+  // obstacles
+  x.fillStyle='#4a3a5e';
+  for(const o of s.obs){const ox=o.x-s.dist+PX;x.beginPath();x.moveTo(ox,G);x.lineTo(ox+o.w/2,G-o.h);x.lineTo(ox+o.w,G);x.fill()}
+  // darkness with light hole
+  const g=x.createRadialGradient(PX,s.py-18,s.r*.15,PX,s.py-18,s.r);
+  g.addColorStop(0,'rgba(5,7,13,0)');g.addColorStop(1,'rgba(5,7,13,.985)');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  // warm glow
+  const g2=x.createRadialGradient(PX,s.py-18,0,PX,s.py-18,s.r*.7);
+  g2.addColorStop(0,'rgba(255,200,90,.22)');g2.addColorStop(1,'rgba(255,200,90,0)');
+  x.fillStyle=g2;x.fillRect(0,0,W,H);
+  // fireflies (always faintly visible)
+  for(const f of s.ffs){
+    const fx=f.x-s.dist+PX,fy=f.y+Math.sin(s.t*3+f.p)*6,a=.6+.4*Math.sin(s.t*5+f.p);
+    const gg=x.createRadialGradient(fx,fy,0,fx,fy,16);
+    gg.addColorStop(0,'rgba(190,255,120,'+a+')');gg.addColorStop(1,'rgba(190,255,120,0)');
+    x.fillStyle=gg;x.fillRect(fx-16,fy-16,32,32);
+  }
+  // player
+  const py=s.py;
+  x.fillStyle='#e9e4ff';x.beginPath();x.ellipse(PX,py-14,10,13,0,0,7);x.fill();
+  x.fillStyle='#0b0f1a';x.fillRect(PX+1,py-18,2,3);x.fillRect(PX+5,py-18,2,3);
+  x.fillStyle='#ffd35a';x.beginPath();x.arc(PX+16,py-14,5,0,7);x.fill();
+  x.strokeStyle='#b89a50';x.beginPath();x.moveTo(PX+8,py-12);x.lineTo(PX+14,py-14);x.stroke();
+  // HUD
+  x.fillStyle='#f5e9b8';x.font='bold 20px system-ui';x.textAlign='left';
+  x.fillText('Score '+score(),16,30);
+  x.font='14px system-ui';x.fillStyle='#8f93a8';x.fillText('Fireflies '+s.fl+'   Best '+best,16,52);
+  x.textAlign='center';
+  if(!s.on){x.fillStyle='#f5e9b8';x.font='bold 40px system-ui';x.fillText('Lantern Dash',W/2,150);x.font='18px system-ui';x.fillStyle='#c9c4a8';x.fillText('Tap or press Space to start',W/2,185)}
+  if(s.over){x.fillStyle='rgba(5,7,13,.7)';x.fillRect(0,0,W,H);x.fillStyle='#f5e9b8';x.font='bold 38px system-ui';x.fillText(s.r<35?'Your light went out':'You hit something!',W/2,160);x.font='20px system-ui';x.fillText('Score '+score()+'  ·  Best '+best,W/2,198);x.font='16px system-ui';x.fillStyle='#c9c4a8';x.fillText('Tap or press Space to try again',W/2,232)}
+}
+let last=performance.now();
+function loop(n){const d=Math.min(.033,(n-last)/1000);last=n;update(d);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}
+</script>
+</body>
+</html>
